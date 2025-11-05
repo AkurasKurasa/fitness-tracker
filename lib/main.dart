@@ -40,6 +40,45 @@ class MyHomePage extends StatefulWidget {
 class _MyHomePageState extends State<MyHomePage> {
   bool hasNotification = false;
 
+  int weightCounter = 91; // start after last placeholder e
+
+  // 1. Weight data for the chart
+  List<FlSpot> weightData = [
+    FlSpot(0, 70),
+    FlSpot(30, 69.5),
+    FlSpot(60, 68.5),
+    FlSpot(90, 68),
+  ];
+
+  // 2. Sleep data (last 7 days)
+  List<int> sleepData = [8, 6, 7, 5, 9, 6, 8]; // hours
+
+
+  // 4. Calories consumed
+  double caloriesConsumed = 760.0;
+  double caloriesGoal = 2760; // for example
+
+  double get caloriesProgress => (caloriesConsumed / caloriesGoal).clamp(0.0, 1.0);
+
+  double waterIntake = 4.0;
+
+  double waterGoal = 8.0; // for example
+
+  double get waterProgress => (waterIntake / waterGoal).clamp(0.0, 1.0);
+
+  void _startNewDay() {
+    setState(() {
+      waterIntake = 0.0;
+      caloriesConsumed = 0.0;
+      sleepData = List.filled(7, 0); // optional reset
+      // You can also shift weightData or create a new day entry.
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("New day started!")),
+    );
+  }
+
   Widget waterLabel(String time, String amount) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,8 +159,180 @@ class _MyHomePageState extends State<MyHomePage> {
     );
   }
 
+  void _showLogOptions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                "Log Entry",
+                style: GoogleFonts.poppins(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // --- Existing log options ---
+              ListTile(
+                leading: const Icon(Icons.monitor_weight),
+                title: const Text("Weight"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _logItem("Weight");
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.local_drink),
+                title: const Text("Water Intake"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _logItem("Water Intake");
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.bedtime),
+                title: const Text("Sleep"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _logItem("Sleep");
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.local_fire_department),
+                title: const Text("Calories"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _logItem("Calories");
+                },
+              ),
+
+              const Divider(),
+
+              // --- New Day option ---
+              ListTile(
+                leading: const Icon(Icons.wb_sunny_outlined, color: Colors.blueAccent),
+                title: const Text(
+                  "New Day",
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _startNewDay();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+
+  void _logItem(String type) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        TextEditingController controller = TextEditingController();
+
+        String label;
+        TextInputType inputType = TextInputType.text;
+
+        switch (type) {
+          case "Weight":
+            label = "Enter your weight (kg)";
+            inputType = TextInputType.number;
+            break;
+          case "Water Intake":
+            label = "Enter amount of water (ml)";
+            inputType = TextInputType.number;
+            break;
+          case "Sleep":
+            label = "Enter hours slept";
+            inputType = TextInputType.numberWithOptions(decimal: true);
+            break;
+          case "Calories":
+            label = "Enter calories consumed";
+            inputType = TextInputType.number;
+            break;
+          default:
+            label = "";
+        }
+
+        return AlertDialog(
+          title: Text("Log $type"),
+          content: TextField(
+            controller: controller,
+            keyboardType: inputType,
+            decoration: InputDecoration(labelText: label),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  double value = double.tryParse(controller.text) ?? 0;
+
+                  switch (type) {
+                    case "Weight":
+                      double value = double.tryParse(controller.text) ?? 0;
+
+                      // Add new weight at next X
+                      weightData.add(FlSpot(weightCounter.toDouble(), value));
+                      weightCounter++;
+
+                      // Keep last 90 points, but never remove placeholders (x < 91)
+                      while (weightData.length > 90 && weightData.first.x >= 91) {
+                        weightData.removeAt(0);
+                      }
+
+                      // Update min/max for chart scaling dynamically
+                      double padding = 0.5;
+                      double currentMin = weightData.map((e) => e.y).reduce(min);
+                      double currentMax = weightData.map((e) => e.y).reduce(max);
+
+                      // Ensure min/max never go below/above placeholder range
+                      minWeight = min(currentMin, 68) - padding;
+                      maxWeight = max(currentMax, 70) + padding;
+                      interval = (maxWeight - minWeight) / (horizontalLines - 1);
+                      break;
+                    case "Water Intake":
+                      waterIntake += value / 1000; // convert ml to liters
+                      break;
+                    case "Sleep":
+                      if (sleepData.length >= 7) sleepData.removeAt(0); // keep last 7 days
+                      sleepData.add(value.toInt());
+                      break;
+                    case "Calories":
+                      caloriesConsumed += value; // <-- increment instead of replace
+                      break;
+                  }
+                });
+                Navigator.pop(context);
+              },
+              child: const Text("Save"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+
+
   @override
   Widget build(BuildContext context) {
+
     return Scaffold(
       body: SafeArea(
         child: Container(
@@ -251,8 +462,8 @@ class _MyHomePageState extends State<MyHomePage> {
                           width: double.infinity,
                           child: LineChart(
                             LineChartData(
-                              minX: 0,
-                              maxX: 90,
+                              minX: weightData.isEmpty ? 0 : weightData.first.x,
+                              maxX: weightData.isEmpty ? 89 : weightData.last.x,
                               minY: minWeight,
                               maxY: maxWeight,
                               borderData: FlBorderData(show: false),
@@ -307,12 +518,7 @@ class _MyHomePageState extends State<MyHomePage> {
                               ),
                               lineBarsData: [
                                 LineChartBarData(
-                                  spots: const [
-                                    FlSpot(0, 70),
-                                    FlSpot(30, 69.5),
-                                    FlSpot(60, 68.5),
-                                    FlSpot(90, 68),
-                                  ],
+                                  spots: weightData,
                                   isCurved: true,
                                   gradient: const LinearGradient(
                                     colors: [
@@ -378,25 +584,20 @@ class _MyHomePageState extends State<MyHomePage> {
                                       ),
                                       FractionallySizedBox(
                                         alignment: Alignment.centerLeft,
-                                        widthFactor: 0.7,
+                                        widthFactor: waterProgress, // dynamically shows how full the bar is
                                         child: Container(
                                           decoration: BoxDecoration(
-                                            gradient: const LinearGradient(
+                                            gradient: LinearGradient(
                                               colors: [
                                                 Color(0xFFBAAAF9),
                                                 Color(0xFFB4BDFD),
                                                 Color(0xFFB3BFFD),
                                               ],
                                             ),
-                                            borderRadius: const BorderRadius.only(
-                                              bottomLeft: Radius.circular(20),
-                                              bottomRight: Radius.circular(0),
-                                              topLeft: Radius.circular(20),
-                                              topRight: Radius.circular(0),
-                                            ),
+                                            borderRadius: BorderRadius.circular(20),
                                           ),
                                         ),
-                                      ),
+                                      )
                                     ],
                                   ),
                                 ),
@@ -411,7 +612,7 @@ class _MyHomePageState extends State<MyHomePage> {
                                           fontSize: 14, fontWeight: FontWeight.w500)),
                                   const SizedBox(height: 5),
                                   Text(
-                                    "4 Liters",
+                                    "${waterIntake.toStringAsFixed(1)} Liters",
                                     style: GoogleFonts.poppins(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600,
@@ -525,16 +726,17 @@ class _MyHomePageState extends State<MyHomePage> {
                                             width: double.infinity,
                                             height: 100,
                                             child: CustomPaint(
-                                              painter: _SleepGradientBarChartPainter(),
+                                              painter: _SleepGradientBarChartPainterWithNumbers(sleepData),
                                             ),
                                           ),
                                         ),
                                       )
                                     ],
                                   ),
-                                )
+                                ),
                               ),
                             ),
+
                             const SizedBox(height: 16),
                             Expanded(
                               flex: 4,
@@ -553,20 +755,19 @@ class _MyHomePageState extends State<MyHomePage> {
                                           style: GoogleFonts.poppins(
                                               fontSize: 12, fontWeight: FontWeight.w500)),
                                       const SizedBox(height: 2),
-                                      Text(
-                                        "760 kCal",
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          foreground: Paint()
-                                            ..shader = const LinearGradient(
-                                              colors: [
-                                                Color(0xFFD4DBFF),
-                                                Color(0xFF8C9BFF),
-                                              ],
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                            ).createShader(Rect.fromLTWH(0, 0, 200, 70)),
+                                      ShaderMask(
+                                        shaderCallback: (bounds) => const LinearGradient(
+                                          colors: [Color(0xFFD4DBFF), Color(0xFF8C9BFF)],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ).createShader(Rect.fromLTWH(0, 0, bounds.width, bounds.height)),
+                                        child: Text(
+                                          "${caloriesConsumed.toStringAsFixed(0)} kCal",
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white, // actual color is overridden by shader
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(height: 5),
@@ -576,14 +777,14 @@ class _MyHomePageState extends State<MyHomePage> {
                                             width: 100,
                                             height: 100,
                                             child: CustomPaint(
-                                              painter: _CircularProgressPainter(0.7),
+                                              painter: _CircularProgressPainter(caloriesProgress),
                                               child: Center(
                                                 child: Text(
-                                                  "230kCal \nleft",
+                                                  "${(caloriesGoal - caloriesConsumed).clamp(0, caloriesGoal).toStringAsFixed(0)} kCal left",
                                                   style: GoogleFonts.poppins(
-                                                    fontSize: 8,
+                                                    fontSize: 10,
                                                     fontWeight: FontWeight.w600,
-                                                    color: Colors.white,
+                                                    color: Colors.black87,
                                                   ),
                                                   textAlign: TextAlign.center,
                                                 ),
@@ -597,6 +798,7 @@ class _MyHomePageState extends State<MyHomePage> {
                                 ),
                               ),
                             ),
+
                           ],
                         ),
                       ),
@@ -606,6 +808,17 @@ class _MyHomePageState extends State<MyHomePage> {
               ],
             ),
           ),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          _showLogOptions(context);
+        },
+        backgroundColor: const Color(0xFF5D82F8), // Keep the same button color
+        child: const Icon(
+          Icons.add,
+          size: 32,
+          color: Colors.white, // Icon color changed to white
         ),
       ),
     );
@@ -637,7 +850,7 @@ class _CircularProgressPainter extends CustomPainter {
       ).createShader(centerRect);
 
     canvas.drawCircle(center, radius * 0.75, centerPaint); // inner gradient circle
- // inner gradient circle
+    // inner gradient circle
 
     // Draw background circle
     Paint backgroundPaint = Paint()
@@ -671,10 +884,15 @@ class _CircularProgressPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
+
+// Painter without numbers
 class _SleepGradientBarChartPainter extends CustomPainter {
+  final List<double> sleepData; // <-- pass dynamic data
+
+  _SleepGradientBarChartPainter(this.sleepData);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final sleepData = [0.8, 0.6, 0.7, 0.5, 0.9, 0.6, 0.8]; // dummy data
     final barWidth = size.width / (sleepData.length * 2 - 1);
 
     for (int i = 0; i < sleepData.length; i++) {
@@ -686,21 +904,67 @@ class _SleepGradientBarChartPainter extends CustomPainter {
       Paint paint = Paint()
         ..shader = const LinearGradient(
           colors: [
-            Color(0xFFD4DBFF), // light gradient start
-            Color(0xFF8C9BFF), // deep gradient end
+            Color(0xFFD4DBFF),
+            Color(0xFF8C9BFF),
           ],
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
         ).createShader(rect);
 
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
-        paint,
-      );
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(6)), paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
+// Painter with numbers
+class _SleepGradientBarChartPainterWithNumbers extends CustomPainter {
+  final List<int> sleepData; // <-- pass dynamic data
+  final int maxSleep;
+
+  _SleepGradientBarChartPainterWithNumbers(this.sleepData, {this.maxSleep = 10});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final barWidth = size.width / (sleepData.length * 2 - 1);
+
+    final textPainter = TextPainter(
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    );
+
+    for (int i = 0; i < sleepData.length; i++) {
+      final x = i * barWidth * 2;
+      final barHeight = (sleepData[i] / maxSleep) * size.height;
+
+      // Draw bar
+      Rect rect = Rect.fromLTWH(x, size.height - barHeight, barWidth, barHeight);
+      Paint paint = Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFD4DBFF), Color(0xFF8C9BFF)],
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+        ).createShader(rect);
+
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(6)), paint);
+
+      // Draw numbers above bars
+      String valueText = sleepData[i].toString();
+      textPainter.text = TextSpan(
+        text: valueText,
+        style: const TextStyle(
+          color: Colors.black87,
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+      );
+      textPainter.layout(minWidth: barWidth, maxWidth: barWidth);
+      textPainter.paint(canvas, Offset(x, size.height - barHeight - 18));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+}
